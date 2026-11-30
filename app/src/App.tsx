@@ -1,0 +1,370 @@
+import { useEffect, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  getRedirectResult,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { Loader2 } from 'lucide-react';
+import { AppShell } from './components/AppShell';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { auth, googleProvider } from './lib/firebase';
+import { DashboardScreen } from './screens/DashboardScreen';
+import { ExportSettingsScreen } from './screens/ExportSettingsScreen';
+import { LandingScreen } from './screens/LandingScreen';
+import { MileageScreen } from './screens/MileageScreen';
+import { OnboardingScreen } from './screens/OnboardingScreen';
+import { ReceiptsScreen } from './screens/ReceiptsScreen';
+import { ScanScreen } from './screens/ScanScreen';
+import { deleteServerAccountData, fetchServerUsage } from './services/apiService';
+import {
+  deleteAllUserData,
+  saveUserProfile,
+  seedSampleDataForUser,
+  subscribeMileageTrips,
+  subscribeReceipts,
+  subscribeUserProfile,
+  subscribeVendorRules,
+} from './services/firestoreService';
+import type {
+  CurrencyCode,
+  MileageTrip,
+  ProfileType,
+  ReceiptRecord,
+  ScreenKey,
+  UsageSummary,
+  UserProfile,
+  VendorRule,
+} from './types/ledger';
+
+const DEFAULT_USAGE: UsageSummary = {
+  scansUsed: 0,
+  scanLimit: 5,
+  remaining: 5,
+  plan: 'free',
+};
+
+function SnapLedgerApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
+  const [vendorRules, setVendorRules] = useState<VendorRule[]>([]);
+  const [mileageTrips, setMileageTrips] = useState<MileageTrip[]>([]);
+  const [usage, setUsage] = useState<UsageSummary>(DEFAULT_USAGE);
+
+  const [activeScreen, setActiveScreen] = useState<ScreenKey>('dashboard');
+  const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
+
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      setAuthError(err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.');
+    });
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setProfile(null);
+        setProfileLoaded(false);
+        setReceipts([]);
+        setVendorRules([]);
+        setMileageTrips([]);
+        setUsage(DEFAULT_USAGE);
+        setActiveScreen('dashboard');
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    setProfileLoaded(false);
+
+    const unsubProfile = subscribeUserProfile(user.uid, (nextProfile) => {
+      setProfile(nextProfile);
+      setProfileLoaded(true);
+    });
+
+    void fetchServerUsage()
+      .then((serverUsage) => setUsage(serverUsage))
+      .catch((err) => console.warn('Unable to fetch initial usage:', err));
+
+    return () => {
+      unsubProfile();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !profile?.onboardingComplete) return;
+
+    const unsubReceipts = subscribeReceipts(user.uid, setReceipts);
+    const unsubRules = subscribeVendorRules(user.uid, setVendorRules);
+    const unsubMileage = subscribeMileageTrips(user.uid, setMileageTrips);
+
+    return () => {
+      unsubReceipts();
+      unsubRules();
+      unsubMileage();
+    };
+  }, [user, profile?.onboardingComplete]);
+
+  const handleGoogleSignIn = async () => {
+    setSigningIn(true);
+    setAuthError(null);
+    const isMobileBrowser =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+    try {
+      if (isMobileBrowser) {
+        // Popup sign-in is unreliable on mobile browsers; use the full-page redirect flow.
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code.includes('popup-blocked') ||
+        code.includes('popup-closed-by-user') ||
+        code.includes('cancelled-popup-request')
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      const msg = err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.';
+      setAuthError(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailAuth = async (email: string, password: string, mode: 'signin' | 'signup') => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      if (mode === 'signin') {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } else {
+        await createUserWithEmailAndPassword(auth, email.trim(), password);
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      let msg = err instanceof Error ? err.message : 'Email sign-in failed.';
+      if (code.includes('email-already-in-use')) msg = 'That email already has an account. Try signing in instead.';
+      else if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found'))
+        msg = 'Email or password is not correct. Check them and try again, or create a new account.';
+      else if (code.includes('weak-password')) msg = 'Password is too weak. Use at least 6 characters.';
+      else if (code.includes('invalid-email')) msg = 'That email address does not look valid.';
+      else if (code.includes('operation-not-allowed')) msg = 'Email sign-in is not enabled yet. Please use Google sign-in.';
+      else if (code.includes('too-many-requests')) msg = 'Too many attempts. Wait a few minutes and try again.';
+      setAuthError(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+  };
+
+  const handleOnboardingComplete = async (data: {
+    profileType: ProfileType;
+    currency: CurrencyCode;
+    taxYear: number;
+    loadSamples: boolean;
+  }) => {
+    if (!user) return;
+    await saveUserProfile({
+      uid: user.uid,
+      email: user.email || 'user@example.com',
+      displayName: user.displayName || 'SnapLedger User',
+      profileType: data.profileType,
+      currency: data.currency,
+      taxYear: data.taxYear,
+      onboardingComplete: true,
+    });
+
+    if (data.loadSamples) {
+      await seedSampleDataForUser({
+        uid: user.uid,
+        profileType: data.profileType,
+        currency: data.currency,
+        taxYear: data.taxYear,
+      });
+    }
+
+    setActiveScreen('dashboard');
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    await deleteAllUserData(user.uid);
+    await deleteServerAccountData().catch((err) =>
+      console.warn('Server usage cleanup warning:', err)
+    );
+    try {
+      await deleteUser(user);
+    } catch (err) {
+      if (
+        err &&
+        typeof err === 'object' &&
+        'code' in err &&
+        err.code === 'auth/requires-recent-login'
+      ) {
+        await reauthenticateWithPopup(user, googleProvider);
+        await deleteUser(user);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+          <span>Loading SnapLedger AI...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <LandingScreen
+        onSignIn={() => void handleGoogleSignIn()}
+        onEmailAuth={(email, password, mode) => void handleEmailAuth(email, password, mode)}
+        signingIn={signingIn}
+        authError={authError}
+      />
+    );
+  }
+
+  if (!profileLoaded) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+          <span>Loading your ledger workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile || !profile.onboardingComplete) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="bg-white border-b border-slate-200 px-6 h-16 flex items-center justify-between">
+          <span className="font-display text-lg font-bold text-slate-900">SnapLedger AI</span>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="text-xs font-medium text-slate-600 hover:text-slate-900"
+          >
+            Sign Out
+          </button>
+        </header>
+        <main className="flex-1 px-4 py-6">
+          <OnboardingScreen
+            userEmail={user.email || ''}
+            initialDisplayName={user.displayName || ''}
+            onComplete={handleOnboardingComplete}
+          />
+        </main>
+        <footer className="border-t border-slate-200 bg-white px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
+          <span>SnapLedger AI — Expense &amp; Receipt Organization Tool</span>
+          <span>Not tax or legal advice; verify categories with your accountant.</span>
+        </footer>
+      </div>
+    );
+  }
+
+  return (
+    <AppShell
+      activeScreen={activeScreen}
+      onNavigate={(next) => setActiveScreen(next)}
+      userEmail={user.email || ''}
+      profile={profile}
+      usage={usage}
+      onSignOut={() => void handleSignOut()}
+    >
+      {activeScreen === 'dashboard' && (
+        <DashboardScreen
+          profile={profile}
+          receipts={receipts}
+          mileageTrips={mileageTrips}
+          usage={usage}
+          onNavigate={setActiveScreen}
+          onInspectReceipt={(id) => {
+            setSelectedReceiptId(id);
+            setActiveScreen('receipts');
+          }}
+        />
+      )}
+
+      {activeScreen === 'scan' && (
+        <ScanScreen
+          uid={user.uid}
+          profile={profile}
+          vendorRules={vendorRules}
+          usage={usage}
+          onUsageUpdated={setUsage}
+          onSaved={setActiveScreen}
+        />
+      )}
+
+      {activeScreen === 'receipts' && (
+        <ReceiptsScreen
+          uid={user.uid}
+          profile={profile}
+          receipts={receipts}
+          vendorRules={vendorRules}
+          initialSelectedReceiptId={selectedReceiptId}
+          onClearInitialSelected={() => setSelectedReceiptId(null)}
+          onNavigate={setActiveScreen}
+        />
+      )}
+
+      {activeScreen === 'mileage' && (
+        <MileageScreen
+          uid={user.uid}
+          profile={profile}
+          mileageTrips={mileageTrips}
+        />
+      )}
+
+      {activeScreen === 'export' && (
+        <ExportSettingsScreen
+          uid={user.uid}
+          userEmail={user.email || ''}
+          profile={profile}
+          receipts={receipts}
+          mileageTrips={mileageTrips}
+          usage={usage}
+          onDeleteAccount={handleDeleteAccount}
+        />
+      )}
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SnapLedgerApp />
+      <OfflineIndicator />
+    </ErrorBoundary>
+  );
+}

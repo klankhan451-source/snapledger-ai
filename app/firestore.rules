@@ -1,0 +1,270 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function userDocExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'profileType', 'currency',
+          'taxYear', 'onboardingComplete', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'profileType', 'currency',
+          'taxYear', 'onboardingComplete', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.profileType in ['gig_driver', 'freelancer', 'ecommerce_seller', 'contractor']
+        && data.currency in ['USD', 'CAD', 'GBP', 'EUR', 'AUD']
+        && data.taxYear is int && data.taxYear >= 2020 && data.taxYear <= 2035
+        && data.onboardingComplete is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'merchant', 'date', 'currency', 'subtotal', 'tax', 'total',
+          'paymentLast4', 'category', 'businessUsePercent', 'deductibleAmount',
+          'notes', 'imageUrl', 'storagePath', 'isSample', 'lowConfidenceFields',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'merchant', 'date', 'currency', 'subtotal', 'tax', 'total',
+          'paymentLast4', 'category', 'businessUsePercent', 'deductibleAmount',
+          'notes', 'imageUrl', 'storagePath', 'isSample', 'lowConfidenceFields',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 6
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000
+        && data.tax is number && data.tax >= 0 && data.tax <= 10000000
+        && data.total is number && data.total >= 0 && data.total <= 10000000
+        && data.paymentLast4 is string && data.paymentLast4.size() <= 4
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.businessUsePercent is number && data.businessUsePercent >= 0 && data.businessUsePercent <= 100
+        && data.deductibleAmount is number && data.deductibleAmount >= 0 && data.deductibleAmount <= 10000000
+        && data.notes is string && data.notes.size() <= 500
+        && data.imageUrl is string && data.imageUrl.size() <= 2048
+        && data.storagePath is string && data.storagePath.size() <= 512
+        && data.isSample is bool
+        && data.lowConfidenceFields is list
+        && data.lowConfidenceFields.size() <= 12
+        && (data.lowConfidenceFields.size() == 0 || data.lowConfidenceFields[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVendorRule(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'merchantKey', 'merchantDisplay', 'category',
+          'businessUsePercent', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'merchantKey', 'merchantDisplay', 'category',
+          'businessUsePercent', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.merchantKey is string && data.merchantKey.size() >= 1 && data.merchantKey.size() <= 120
+        && data.merchantDisplay is string && data.merchantDisplay.size() >= 1 && data.merchantDisplay.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.businessUsePercent is number && data.businessUsePercent >= 0 && data.businessUsePercent <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMileageTrip(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'date', 'fromLocation', 'toLocation', 'miles',
+          'purpose', 'ratePerMile', 'deductibleAmount', 'isSample',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'date', 'fromLocation', 'toLocation', 'miles',
+          'purpose', 'ratePerMile', 'deductibleAmount', 'isSample',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.fromLocation is string && data.fromLocation.size() >= 1 && data.fromLocation.size() <= 160
+        && data.toLocation is string && data.toLocation.size() >= 1 && data.toLocation.size() <= 160
+        && data.miles is number && data.miles > 0 && data.miles <= 100000
+        && data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 200
+        && data.ratePerMile is number && data.ratePerMile >= 0 && data.ratePerMile <= 10
+        && data.deductibleAmount is number && data.deductibleAmount >= 0 && data.deductibleAmount <= 1000000
+        && data.isSample is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'profileType', 'currency', 'taxYear', 'onboardingComplete', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'profileType', 'currency', 'taxYear', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /receipts/{receiptId} {
+        allow get: if isValidId(userId) && isValidId(receiptId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(receiptId)
+          && isValidReceipt(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(receiptId)
+          && isValidReceipt(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'merchant', 'date', 'currency', 'subtotal', 'tax', 'total',
+              'paymentLast4', 'category', 'businessUsePercent', 'deductibleAmount',
+              'notes', 'lowConfidenceFields', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'businessUsePercent', 'deductibleAmount', 'updatedAt'
+            ])
+          )
+          && userDocExists(userId);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(receiptId)
+          && userDocExists(userId);
+      }
+
+      match /vendorRules/{ruleId} {
+        allow get: if isValidId(userId) && isValidId(ruleId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidVendorRule(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidVendorRule(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().merchantKey == existing().merchantKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'merchantDisplay', 'category', 'businessUsePercent', 'updatedAt'
+          ])
+          && userDocExists(userId);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && userDocExists(userId);
+      }
+
+      match /mileage/{tripId} {
+        allow get: if isValidId(userId) && isValidId(tripId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidMileageTrip(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidMileageTrip(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'fromLocation', 'toLocation', 'miles',
+            'purpose', 'ratePerMile', 'deductibleAmount', 'updatedAt'
+          ])
+          && userDocExists(userId);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tripId)
+          && userDocExists(userId);
+      }
+    }
+  }
+}

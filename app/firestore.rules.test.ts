@@ -1,0 +1,96 @@
+/**
+ * Dirty Dozen Security Specification Verification Suite for SnapLedger AI.
+ * Intended to run against the Firebase Firestore Rules Emulator when available.
+ */
+export const dirtyDozenPayloads = [
+  {
+    name: '1. Unauthenticated read on receipts',
+    auth: null,
+    op: 'get',
+    path: 'users/u1/receipts/r1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Unverified email write on user profile',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: false },
+    op: 'create',
+    path: 'users/u1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Cross-tenant receipt read',
+    auth: { uid: 'u2', email: 'u2@example.com', email_verified: true },
+    op: 'get',
+    path: 'users/u1/receipts/r1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Identity spoofing in receipt payload',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1/receipts/r1',
+    data: { userId: 'u2', merchant: 'Spoofed' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Shadow / Ghost field injection on profile create',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1',
+    data: { uid: 'u1', isPro: true, scanCredits: 999 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Shadow update modifying immutable userId on receipt',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'update',
+    path: 'users/u1/receipts/r1',
+    data: { userId: 'u2' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Orphaned subcollection write without parent user doc',
+    auth: { uid: 'u_orphan', email: 'orphan@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u_orphan/receipts/r1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. ID poisoning with invalid path characters',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1/receipts/bad.id$1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Client-forged createdAt timestamp',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1',
+    data: { createdAt: new Date('2020-01-01T00:00:00Z') },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Out-of-bounds businessUsePercent (>100) or negative total',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1/receipts/r2',
+    data: { businessUsePercent: 150, total: -25 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Unbounded array poisoning in lowConfidenceFields',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'create',
+    path: 'users/u1/receipts/r3',
+    data: { lowConfidenceFields: Array(25).fill('merchant') },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Unauthorized list query on /users collection',
+    auth: { uid: 'u1', email: 'u1@example.com', email_verified: true },
+    op: 'list',
+    path: 'users',
+    expected: 'PERMISSION_DENIED',
+  },
+];

@@ -1,0 +1,6 @@
+{
+  "name": "SnapLedger AI",
+  "description": "AI receipt, invoice and Schedule C expense organization tool for freelancers, gig drivers, e-commerce sellers, and solo contractors.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

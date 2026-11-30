@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and tax organization preferences for SnapLedger AI.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "profileType": {
+          "type": "string",
+          "enum": ["gig_driver", "freelancer", "ecommerce_seller", "contractor"],
+          "maxLength": 32
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "CAD", "GBP", "EUR", "AUD"],
+          "maxLength": 6
+        },
+        "taxYear": {
+          "type": "integer"
+        },
+        "onboardingComplete": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "profileType",
+        "currency",
+        "taxYear",
+        "onboardingComplete",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Extracted receipt or invoice entry categorized for US Schedule C expense organization.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchant": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 6
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "tax": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "paymentLast4": {
+          "type": "string",
+          "maxLength": 4
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "businessUsePercent": {
+          "type": "number"
+        },
+        "deductibleAmount": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "lowConfidenceFields": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "merchant",
+        "date",
+        "currency",
+        "subtotal",
+        "tax",
+        "total",
+        "paymentLast4",
+        "category",
+        "businessUsePercent",
+        "deductibleAmount",
+        "notes",
+        "imageUrl",
+        "storagePath",
+        "isSample",
+        "lowConfidenceFields",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VendorRule": {
+      "title": "VendorRule",
+      "description": "User-learned vendor category rule applied automatically to future scans from the same merchant.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchantKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "merchantDisplay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "businessUsePercent": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "merchantKey",
+        "merchantDisplay",
+        "category",
+        "businessUsePercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MileageTrip": {
+      "title": "MileageTrip",
+      "description": "Manual business mileage log entry with IRS standard rate deduction estimate.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "fromLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "toLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "miles": {
+          "type": "number"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "ratePerMile": {
+          "type": "number"
+        },
+        "deductibleAmount": {
+          "type": "number"
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "date",
+        "fromLocation",
+        "toLocation",
+        "miles",
+        "purpose",
+        "ratePerMile",
+        "deductibleAmount",
+        "isSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and tax organization preferences, strictly private to the owning user."
+    },
+    "/users/{userId}/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Receipt and invoice records belonging to the owning user."
+    },
+    "/users/{userId}/vendorRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/VendorRule" },
+      "description": "Automatic merchant-to-category rules learned from user re-categorizations."
+    },
+    "/users/{userId}/mileage/{tripId}": {
+      "schema": { "$ref": "#/entities/MileageTrip" },
+      "description": "Business mileage trips logged by the owning user."
+    }
+  }
+}
