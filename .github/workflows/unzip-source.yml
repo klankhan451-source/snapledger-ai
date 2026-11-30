@@ -1,0 +1,26 @@
+name: Unzip source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract app source into app/
+        run: |
+          rm -rf app
+          mkdir -p app
+          unzip -o snap-source.zip -d app
+          ls app
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add app
+          git commit -m "Extract app source for server hosting" || echo "nothing to commit"
+          git push
