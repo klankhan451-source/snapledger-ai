@@ -107,3 +107,18 @@ export async function deleteUserUsage(uid: string): Promise<void> {
     }
   });
 }
+
+export async function setUserPlanPro(uid: string): Promise<UsageSummary> {
+  return enqueue(() => {
+    const store = ensureStore();
+    const existing = store[uid] ?? { scansUsed: 0, plan: 'free' as const, updatedAt: new Date().toISOString() };
+    const updated: UserUsageRecord = {
+      scansUsed: existing.scansUsed,
+      plan: 'pro',
+      updatedAt: new Date().toISOString(),
+    };
+    store[uid] = updated;
+    writeStore(store);
+    return toSummary(updated);
+  });
+}
