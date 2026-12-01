@@ -3,7 +3,8 @@ import path from 'node:path';
 import { Router, type Response } from 'express';
 import { requireFirebaseAuth, type AuthenticatedRequest } from '../firebaseAuth.ts';
 import { extractReceiptWithGemini } from '../geminiService.ts';
-import { checkCanScan, deleteUserUsage, getUserUsage, incrementScanUsage } from '../usageStore.ts';
+import { checkCanScan, deleteUserUsage, getUserUsage, incrementScanUsage, setUserPlanPro } from '../usageStore.ts';
+import { activateCode, claimCode } from '../license.ts';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -23,6 +24,33 @@ const apiRouter = Router();
 apiRouter.get('/health', (_req, res: Response) => {
   res.json({ ok: true });
 });
+
+apiRouter.post('/license/claim', async (req, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = await claimCode(body.email, body.claimKey);
+    if ('error' in result) {
+          res.status(400).json({ error: result.error });
+          return;
+    }
+    res.json({ code: result.code });
+});
+
+apiRouter.post('/license/activate', requireFirebaseAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const uid = req.user?.uid;
+    if (!uid) {
+          res.status(401).json({ error: 'Unauthorized' });
+          return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = await activateCode(uid, req.user?.email ?? '', body.code);
+    if ('error' in result) {
+          res.status(400).json({ error: result.error });
+          return;
+    }
+    const usage = await setUserPlanPro(uid);
+    res.json({ ok: true, usage });
+});
+
 
 apiRouter.get('/usage', requireFirebaseAuth, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.user?.uid;
