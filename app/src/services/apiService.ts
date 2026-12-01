@@ -87,3 +87,17 @@ export async function deleteServerAccountData(): Promise<void> {
     throw new Error(data.error || 'Failed to delete server usage record.');
   }
 }
+
+export async function activateLicense(code: string): Promise<UsageSummary> {
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/license/activate', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code }),
+  });
+  const data = (await res.json()) as { usage?: UsageSummary; error?: string };
+  if (!res.ok || !data.usage) {
+    throw new Error(data.error || 'License activation failed.');
+  }
+  return data.usage;
+}
