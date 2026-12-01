@@ -23,6 +23,7 @@ import {
   type UserProfile,
 } from '../types/ledger';
 import { buildLedgerCsv, downloadCsvFile, formatMoney } from '../utils/exportUtils';
+import { activateLicense } from '../services/apiService';
 
 interface ExportSettingsScreenProps {
   uid: string;
@@ -54,6 +55,31 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
 
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+    const [licenseCode, setLicenseCode] = useState('');
+    const [licenseBusy, setLicenseBusy] = useState(false);
+    const [licenseMessage, setLicenseMessage] = useState<string | null>(null);
+    const [licenseError, setLicenseError] = useState<string | null>(null);
+
+    const handleActivateLicense = async () => {
+          const code = licenseCode.trim();
+          if (!code) {
+                  setLicenseError('Please enter your license code.');
+                  return;
+          }
+          setLicenseBusy(true);
+          setLicenseMessage(null);
+          setLicenseError(null);
+          try {
+                  await activateLicense(code);
+                  setLicenseMessage('Pro activated! Your account now has unlimited AI scans. Reloading...');
+                  setTimeout(() => window.location.reload(), 1200);
+          } catch (err) {
+                  setLicenseError(err instanceof Error ? err.message : 'License activation failed.');
+          } finally {
+                  setLicenseBusy(false);
+          }
+    };
+       
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -373,6 +399,36 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
           >
             View Pro Plan Details
           </button>
+          {usage.plan !== 'pro' && (
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                                <label className="block text-xs font-medium text-slate-700">
+                                                Have a Pro license code?
+                                </label>
+                                  <div className="flex gap-2">
+                                                  <input
+                                                                      type="text"
+                                                                      value={licenseCode}
+                                                                      onChange={(e) => setLicenseCode(e.target.value)}
+                                                                      placeholder="SLG-XXXXXX-XXXXXX"
+                                                                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase placeholder:normal-case"
+                                                                    />
+                                                  <button
+                                                                      type="button"
+                                                                      disabled={licenseBusy}
+                                                                      onClick={() => void handleActivateLicense()}
+                                                                      className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                                                                    >
+                                                    {licenseBusy ? 'Activating...' : 'Activate'}
+                                                  </button>
+                                  </div>
+                    {licenseMessage && (
+                                    <p className="text-xs font-medium text-emerald-700">{licenseMessage}</p>
+                                  )}
+                    {licenseError && (
+                                    <p className="text-xs font-medium text-red-600">{licenseError}</p>
+                                  )}
+                  </div>
+          )}
         </section>
 
         {/* Preferences & Sample Cleanup */}
