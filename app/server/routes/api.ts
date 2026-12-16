@@ -4,7 +4,7 @@ import { Router, type Response } from 'express';
 import { requireFirebaseAuth, type AuthenticatedRequest } from '../firebaseAuth.ts';
 import { extractReceiptWithGemini } from '../geminiService.ts';
 import { checkCanScan, deleteUserUsage, getUserUsage, incrementScanUsage, setUserPlanPro } from '../usageStore.ts';
-import { activateCode, claimCode } from '../license.ts';
+import { activateCode, claimCode, demoExpiry } from '../license.ts';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -47,7 +47,7 @@ apiRouter.post('/license/activate', requireFirebaseAuth, async (req: Authenticat
           res.status(400).json({ error: result.error });
           return;
     }
-    const usage = await setUserPlanPro(uid);
+    const usage = await setUserPlanPro(uid, demoExpiry(body.code));
     res.json({ ok: true, usage });
 });
 
