@@ -93,6 +93,14 @@ export async function claimCode(
   });
 }
 
+export function demoExpiry(codeRaw: unknown): string | null {
+  const code = typeof codeRaw === 'string' ? codeRaw.trim().toUpperCase() : '';
+  for (const part of (process.env.DEMO_LICENSE_EXPIRY ?? '').split(',')) {
+    const [c, exp] = part.split('=').map((x) => x?.trim());
+    if (c?.toUpperCase() === code && exp) return exp;
+  }
+  return null;
+}
 export async function activateCode(
   uid: string,
   email: string,
@@ -102,6 +110,8 @@ export async function activateCode(
   if (!code || !loadPool().includes(code)) {
     return { error: 'This license code is not valid.' };
   }
+  const exp = demoExpiry(code);
+  if (exp && Date.now() > Date.parse(exp)) return { error: 'This demo license has expired.' };
   return enqueue(() => {
     const state = ensureState();
     const existing = state.activatedBy[code];

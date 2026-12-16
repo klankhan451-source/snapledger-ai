@@ -6,6 +6,7 @@ export interface UserUsageRecord {
   scansUsed: number;
   plan: 'free' | 'pro';
   updatedAt: string;
+  proExpiresAt?: string;
 }
 
 export interface UsageSummary {
@@ -57,7 +58,8 @@ function enqueue<T>(fn: () => T): Promise<T> {
 
 function toSummary(record?: UserUsageRecord): UsageSummary {
   const scansUsed = record?.scansUsed ?? 0;
-  const plan = record?.plan ?? 'free';
+  const expired = record?.proExpiresAt && Date.now() > Date.parse(record.proExpiresAt);
+  const plan = expired ? 'free' : (record?.plan ?? 'free');
   return {
     scansUsed,
     scanLimit: FREE_SCAN_LIMIT,
@@ -90,6 +92,7 @@ export async function incrementScanUsage(uid: string): Promise<UsageSummary> {
     const updated: UserUsageRecord = {
       scansUsed: existing.scansUsed + 1,
       plan: existing.plan,
+      ...(existing.proExpiresAt ? { proExpiresAt: existing.proExpiresAt } : {}),
       updatedAt: new Date().toISOString(),
     };
     store[uid] = updated;
@@ -108,13 +111,14 @@ export async function deleteUserUsage(uid: string): Promise<void> {
   });
 }
 
-export async function setUserPlanPro(uid: string): Promise<UsageSummary> {
+export async function setUserPlanPro(uid: string, proExpiresAt?: string | null): Promise<UsageSummary> {
   return enqueue(() => {
     const store = ensureStore();
     const existing = store[uid] ?? { scansUsed: 0, plan: 'free' as const, updatedAt: new Date().toISOString() };
     const updated: UserUsageRecord = {
       scansUsed: existing.scansUsed,
       plan: 'pro',
+      ...(proExpiresAt ? { proExpiresAt } : {}),
       updatedAt: new Date().toISOString(),
     };
     store[uid] = updated;
