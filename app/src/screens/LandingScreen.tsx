@@ -750,7 +750,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                     <p className="text-xs font-medium text-emerald-700">For year-round solo operators</p>
                     <h3 className="text-lg font-bold text-slate-900 mt-1">SnapLedger Pro</h3>
                     <p className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-2">
-                      $12 <span className="text-xs font-sans font-normal text-slate-500">/ month</span>
+                      $27 <span className="text-xs font-sans font-normal text-slate-500">one-time via WarriorPlus</span>
                     </p>
                   </div>
                   <ul className="space-y-2 text-xs text-slate-700">
