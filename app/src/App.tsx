@@ -92,7 +92,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
     setProfileLoaded(false);
 
     const unsubProfile = subscribeUserProfile(user.uid, (nextProfile) => {
-      setProfile(nextProfile && !nextProfile.onboardingComplete && localStorage.getItem('snapledger-onboarding-' + user.uid) === 'complete' ? { ...nextProfile, onboardingComplete: true } : nextProfile);
+      setProfile(localStorage.getItem('snapledger-onboarding-' + user.uid) === 'complete' ? { uid: user.uid, email: user.email || 'user@example.com', displayName: user.displayName || 'SnapLedger User', profileType: nextProfile?.profileType || 'freelancer', currency: nextProfile?.currency || 'USD', taxYear: nextProfile?.taxYear || new Date().getFullYear(), onboardingComplete: true } : nextProfile);
       setProfileLoaded(true);
     });
 
