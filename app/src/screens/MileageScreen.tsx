@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Car, Loader2, Plus, Trash2 } from 'lucide-react';
-import { createMileageTrip, deleteMileageTrip } from '../services/firestoreService';
+import { createMileageTrip, deleteMileageTrip, plainSaveError } from '../services/firestoreService';
 import { getIrsMileageRate, IRS_RATE_LABEL_2026, type MileageTrip, type UserProfile } from '../types/ledger';
 import { formatMoney } from '../utils/exportUtils';
 
@@ -59,7 +59,7 @@ export const MileageScreen: React.FC<MileageScreenProps> = ({
       setMiles('');
       setPurpose('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save trip.');
+      setError(plainSaveError(err, 'mileage trip'));
     } finally {
       setSaving(false);
     }
