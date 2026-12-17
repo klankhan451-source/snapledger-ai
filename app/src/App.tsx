@@ -51,7 +51,7 @@ const DEFAULT_USAGE: UsageSummary = {
   plan: 'free',
 };
 
-function SnapLedgerApp() {
+function SupportPill() { return (<div className="no-print fixed bottom-3 right-3 z-[60] flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-lg"><span>Support</span><a href="https://t.me/+ZN7rZTqNhyA0ODk1" target="_blank" rel="noreferrer" aria-label="Telegram support" title="Telegram support" className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-white">✈</a><a href="mailto:mdovkhan01@gmail.com" aria-label="Email support mdovkhan01@gmail.com" title="mdovkhan01@gmail.com" className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white">✉</a></div>); } function SnapLedgerApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -92,7 +92,7 @@ function SnapLedgerApp() {
     setProfileLoaded(false);
 
     const unsubProfile = subscribeUserProfile(user.uid, (nextProfile) => {
-      setProfile(nextProfile);
+      setProfile(nextProfile && !nextProfile.onboardingComplete && localStorage.getItem('snapledger-onboarding-' + user.uid) === 'complete' ? { ...nextProfile, onboardingComplete: true } : nextProfile);
       setProfileLoaded(true);
     });
 
@@ -185,24 +185,21 @@ function SnapLedgerApp() {
     loadSamples: boolean;
   }) => {
     if (!user) return;
-    await saveUserProfile({
+    setProfile({ uid: user.uid, email: user.email || 'user@example.com', displayName: user.displayName || 'SnapLedger User', profileType: data.profileType, currency: data.currency, taxYear: data.taxYear, onboardingComplete: true }); setProfileLoaded(true); setActiveScreen('dashboard'); try { localStorage.setItem('snapledger-onboarding-' + user.uid, 'complete'); } catch {} try { await Promise.race([saveUserProfile({
       uid: user.uid,
       email: user.email || 'user@example.com',
       displayName: user.displayName || 'SnapLedger User',
       profileType: data.profileType,
       currency: data.currency,
       taxYear: data.taxYear,
-      onboardingComplete: true,
-    });
+      onboardingComplete: true }), new Promise((resolve) => setTimeout(resolve, 8000))]); } catch (err) { console.warn('Profile save delayed; dashboard opened anyway.', err); }
 
     if (data.loadSamples) {
-      await seedSampleDataForUser({
+      try { await Promise.race([seedSampleDataForUser({
         uid: user.uid,
         profileType: data.profileType,
         currency: data.currency,
-        taxYear: data.taxYear,
-      });
-    }
+        taxYear: data.taxYear }), new Promise((resolve) => setTimeout(resolve, 8000))]); } catch (err) { console.warn('Sample seed delayed; dashboard opened anyway.', err); } }
 
     setActiveScreen('dashboard');
   };
@@ -243,13 +240,11 @@ function SnapLedgerApp() {
 
   if (!user) {
     return (
-      <LandingScreen
+      <><SupportPill /><LandingScreen
         onSignIn={() => void handleGoogleSignIn()}
         onEmailAuth={(email, password, mode) => void handleEmailAuth(email, password, mode)}
         signingIn={signingIn}
-        authError={authError}
-      />
-    );
+        authError={authError} /></>);
   }
 
   if (!profileLoaded) {
@@ -276,7 +271,7 @@ function SnapLedgerApp() {
             Sign Out
           </button>
         </header>
-        <main className="flex-1 px-4 py-6">
+        <SupportPill /><main className="flex-1 px-4 py-6">
           <OnboardingScreen
             userEmail={user.email || ''}
             initialDisplayName={user.displayName || ''}
@@ -300,7 +295,7 @@ function SnapLedgerApp() {
       usage={usage}
       onSignOut={() => void handleSignOut()}
     >
-      {activeScreen === 'dashboard' && (
+      <SupportPill />{activeScreen === 'dashboard' && (
         <DashboardScreen
           profile={profile}
           receipts={receipts}
