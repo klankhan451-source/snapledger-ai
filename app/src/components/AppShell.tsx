@@ -90,9 +90,9 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="p-4 border-t border-slate-100 space-y-3">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-700">Free AI Scans</span>
+              <span className="font-medium text-slate-700">{usage.plan === 'pro' ? 'Pro Plan' : 'Free AI Scans'}</span>
               <span className="font-mono tabular-nums font-semibold text-slate-900">
-                {usage.scansUsed}/{usage.scanLimit}
+                {usage.plan === 'pro' ? 'Unlimited' : usage.scansUsed + '/' + usage.scanLimit}
               </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
@@ -106,7 +106,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               />
             </div>
             <p className="text-[11px] text-slate-500">
-              {usage.remaining} {usage.remaining === 1 ? 'scan' : 'scans'} remaining on Starter
+              {usage.plan === 'pro' ? 'Unlimited AI scans on Pro' : usage.remaining + (usage.remaining === 1 ? ' scan' : ' scans') + ' remaining on Starter'}
             </p>
           </div>
 
