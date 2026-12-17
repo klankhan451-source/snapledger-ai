@@ -14,7 +14,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   IRS_MILEAGE_RATES,
   SAMPLE_RECEIPT_IMAGES,
@@ -28,7 +28,7 @@ import {
 import { computeDeductible, normalizeMerchantKey } from '../utils/exportUtils';
 import { deleteReceiptFromStorage } from './storageService';
 
-function makeSafeId(prefix: string): string {
+/* Email-verification persistence: Firestore rules require email_verified for cloud receipts/mileage. Before verification, Starter entries save on this device (keyed by user), appear in dashboard/exports only after that save succeeds, and migrate to Firestore once the email is verified. */ const LOCAL_EVENT = 'snapledger-local-ledger-changed'; type LocalLedger = { receipts: ReceiptRecord[]; mileage: MileageTrip[] }; const localKey = (uid: string) => `snapledger-local-${uid}`; function readLocal(uid: string): LocalLedger { try { const p = JSON.parse(localStorage.getItem(localKey(uid)) || '{}'); return { receipts: Array.isArray(p.receipts) ? p.receipts : [], mileage: Array.isArray(p.mileage) ? p.mileage : [] }; } catch { return { receipts: [], mileage: [] }; } } function writeLocal(uid: string, data: LocalLedger) { localStorage.setItem(localKey(uid), JSON.stringify(data)); window.dispatchEvent(new CustomEvent(LOCAL_EVENT)); } export function isCloudVerified(): boolean { return Boolean(auth.currentUser?.emailVerified); } function readLocalProfile(uid: string): Partial<UserProfile> | null { try { return JSON.parse(localStorage.getItem(`snapledger-profile-${uid}`) || 'null'); } catch { return null; } } function writeLocalProfile(uid: string, profile: Partial<UserProfile>) { try { localStorage.setItem(`snapledger-profile-${uid}`, JSON.stringify(profile)); } catch { /* device storage full */ } } export function plainSaveError(err: unknown, what = 'entry'): string { const m = err instanceof Error ? err.message : String(err || ''); if (m.includes('Missing or insufficient permissions') || m.includes('permission-denied')) return `This ${what} was not saved to the cloud because your email is not verified yet. Verify your email, then try again.`; if (m.toLowerCase().includes('network') || m.includes('unavailable')) return `This ${what} was not saved. Check your connection and try again.`; return `This ${what} was not saved. Please check the details and try again.`; } export async function migrateLocalLedger(uid: string): Promise<number> { if (!isCloudVerified()) return 0; const local = readLocal(uid); const localProfile = readLocalProfile(uid); if (localProfile && localProfile.uid) { try { await saveUserProfile(localProfile as Parameters<typeof saveUserProfile>[0]); } catch { /* profile may already exist */ } } let n = 0; for (const r of local.receipts) { await createReceipt(uid, { merchant: r.merchant, date: r.date, currency: r.currency, subtotal: r.subtotal, tax: r.tax, total: r.total, paymentLast4: r.paymentLast4, category: r.category, businessUsePercent: r.businessUsePercent, notes: r.notes, imageUrl: r.imageUrl, storagePath: r.storagePath, isSample: r.isSample, lowConfidenceFields: r.lowConfidenceFields }); n += 1; } for (const t of local.mileage) { await createMileageTrip(uid, { date: t.date, fromLocation: t.fromLocation, toLocation: t.toLocation, miles: t.miles, purpose: t.purpose, ratePerMile: t.ratePerMile, isSample: t.isSample }); n += 1; } if (n) writeLocal(uid, { receipts: [], mileage: [] }); return n; } function makeSafeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
 }
@@ -58,13 +58,13 @@ export function subscribeUserProfile(
     doc(db, 'users', uid),
     (snap) => {
       if (!snap.exists()) {
-        onData(null);
+        const local = readLocalProfile(uid); onData(local && local.uid ? (local as UserProfile) : null);
         return;
       }
-      onData(snap.data() as UserProfile);
+      onData({ ...(snap.data() as UserProfile), ...(isCloudVerified() ? {} : (readLocalProfile(uid) || {})) });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      console.error('Profile load failed', error); const local = readLocalProfile(uid); onData(local && local.uid ? (local as UserProfile) : null);
     }
   );
 }
@@ -79,7 +79,7 @@ export async function saveUserProfile(params: {
   onboardingComplete: boolean;
 }): Promise<void> {
   const path = `users/${params.uid}`;
-  const ref = doc(db, 'users', params.uid);
+  const ref = doc(db, 'users', params.uid); writeLocalProfile(params.uid, { ...params }); if (!isCloudVerified()) return;
   const safeYear = Math.min(2035, Math.max(2020, Math.trunc(params.taxYear)));
 
   try {
@@ -115,7 +115,7 @@ export function subscribeReceipts(
   uid: string,
   onData: (receipts: ReceiptRecord[]) => void
 ): Unsubscribe {
-  const path = `users/${uid}/receipts`;
+  let remote: ReceiptRecord[] = []; const emit = () => { if (auth.currentUser && auth.currentUser.uid !== uid) return; onData([...readLocal(uid).receipts, ...remote].sort((a, b) => String(b.date).localeCompare(String(a.date)))); }; const onLocal = () => emit(); window.addEventListener(LOCAL_EVENT, onLocal); emit(); const path = `users/${uid}/receipts`;
   const q = query(
     collection(db, 'users', uid, 'receipts'),
     where('userId', '==', uid),
@@ -128,10 +128,10 @@ export function subscribeReceipts(
         ...(d.data() as Omit<ReceiptRecord, 'id'>),
         id: d.id,
       }));
-      onData(rows);
+      remote = rows; emit();
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.error('Cloud ledger load failed; showing entries saved on this device.', error); emit();
     }
   );
 }
@@ -163,7 +163,7 @@ export async function createReceipt(
   const deductibleAmount = computeDeductible(total, pct);
 
   try {
-    await setDoc(doc(db, 'users', uid, 'receipts', receiptId), {
+    if (!isCloudVerified()) { const local = readLocal(uid); const record: ReceiptRecord = { id: `local_${receiptId}`, userId: uid, merchant: clampString(input.merchant, 120, 'Unknown Merchant'), date: normalizeIsoDate(input.date), currency: clampString(input.currency, 6, 'USD').toUpperCase(), subtotal: clampNumber(input.subtotal, 0, 10_000_000), tax: clampNumber(input.tax, 0, 10_000_000), total, paymentLast4: (input.paymentLast4 || '').replace(/\D/g, '').slice(-4), category: clampString(input.category, 80, 'Other Business Expense'), businessUsePercent: pct, deductibleAmount, notes: clampString(input.notes, 500, ''), imageUrl: clampString(input.imageUrl, 2048, ''), storagePath: clampString(input.storagePath, 512, ''), isSample: Boolean(input.isSample), lowConfidenceFields: (input.lowConfidenceFields || []).slice(0, 12), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; local.receipts = [record, ...local.receipts.filter((r) => r.id !== record.id)]; writeLocal(uid, local); return record.id; } await setDoc(doc(db, 'users', uid, 'receipts', receiptId), {
       userId: uid,
       merchant: clampString(input.merchant, 120, 'Unknown Merchant'),
       date: normalizeIsoDate(input.date),
@@ -214,7 +214,7 @@ export async function updateReceipt(
   const deductibleAmount = computeDeductible(total, pct);
 
   try {
-    await updateDoc(doc(db, 'users', uid, 'receipts', receiptId), {
+    if (receiptId.startsWith('local_')) { const local = readLocal(uid); local.receipts = local.receipts.map((r) => r.id === receiptId ? { ...r, merchant: clampString(updates.merchant, 120, 'Unknown Merchant'), date: normalizeIsoDate(updates.date), currency: clampString(updates.currency, 6, 'USD').toUpperCase(), subtotal: clampNumber(updates.subtotal, 0, 10_000_000), tax: clampNumber(updates.tax, 0, 10_000_000), total, paymentLast4: (updates.paymentLast4 || '').replace(/\D/g, '').slice(-4), category: clampString(updates.category, 80, 'Other Business Expense'), businessUsePercent: pct, deductibleAmount, notes: clampString(updates.notes, 500, ''), lowConfidenceFields: (updates.lowConfidenceFields || []).slice(0, 12), updatedAt: new Date().toISOString() } : r); writeLocal(uid, local); return; } await updateDoc(doc(db, 'users', uid, 'receipts', receiptId), {
       merchant: clampString(updates.merchant, 120, 'Unknown Merchant'),
       date: normalizeIsoDate(updates.date),
       currency: clampString(updates.currency, 6, 'USD').toUpperCase(),
@@ -243,7 +243,7 @@ export async function deleteReceipt(
 ): Promise<void> {
   const path = `users/${uid}/receipts/${receiptId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'receipts', receiptId));
+    if (receiptId.startsWith('local_')) { const local = readLocal(uid); local.receipts = local.receipts.filter((r) => r.id !== receiptId); writeLocal(uid, local); return; } await deleteDoc(doc(db, 'users', uid, 'receipts', receiptId));
     if (storagePath) {
       await deleteReceiptFromStorage(storagePath);
     }
@@ -256,7 +256,7 @@ export function subscribeVendorRules(
   uid: string,
   onData: (rules: VendorRule[]) => void
 ): Unsubscribe {
-  const path = `users/${uid}/vendorRules`;
+  let remote: VendorRule[] = []; const emit = () => onData(remote); if (!isCloudVerified()) { emit(); return () => undefined; } const path = `users/${uid}/vendorRules`;
   const q = query(
     collection(db, 'users', uid, 'vendorRules'),
     where('userId', '==', uid)
@@ -268,10 +268,10 @@ export function subscribeVendorRules(
         ...(d.data() as Omit<VendorRule, 'id'>),
         id: d.id,
       }));
-      onData(rows);
+      remote = rows; emit();
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.error('Cloud ledger load failed; showing entries saved on this device.', error); emit();
     }
   );
 }
@@ -284,7 +284,7 @@ export async function upsertVendorRule(
     businessUsePercent: number;
   }
 ): Promise<void> {
-  const merchantKey = normalizeMerchantKey(params.merchant);
+  if (!isCloudVerified()) return; const merchantKey = normalizeMerchantKey(params.merchant);
   const ruleId = `rule_${merchantKey}`.slice(0, 120);
   const path = `users/${uid}/vendorRules/${ruleId}`;
   const ref = doc(db, 'users', uid, 'vendorRules', ruleId);
@@ -328,7 +328,7 @@ export function subscribeMileageTrips(
   uid: string,
   onData: (trips: MileageTrip[]) => void
 ): Unsubscribe {
-  const path = `users/${uid}/mileage`;
+  let remote: MileageTrip[] = []; const emit = () => { if (auth.currentUser && auth.currentUser.uid !== uid) return; onData([...readLocal(uid).mileage, ...remote].sort((a, b) => String(b.date).localeCompare(String(a.date)))); }; const onLocal = () => emit(); window.addEventListener(LOCAL_EVENT, onLocal); emit(); const path = `users/${uid}/mileage`;
   const q = query(
     collection(db, 'users', uid, 'mileage'),
     where('userId', '==', uid),
@@ -341,10 +341,10 @@ export function subscribeMileageTrips(
         ...(d.data() as Omit<MileageTrip, 'id'>),
         id: d.id,
       }));
-      onData(rows);
+      remote = rows; emit();
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.error('Cloud ledger load failed; showing entries saved on this device.', error); emit();
     }
   );
 }
@@ -368,7 +368,7 @@ export async function createMileageTrip(
   const deductibleAmount = Math.round(miles * rate * 100) / 100;
 
   try {
-    await setDoc(doc(db, 'users', uid, 'mileage', tripId), {
+    if (!isCloudVerified()) { const local = readLocal(uid); const trip: MileageTrip = { id: `local_${tripId}`, userId: uid, date: normalizeIsoDate(input.date), fromLocation: clampString(input.fromLocation, 160, 'Origin'), toLocation: clampString(input.toLocation, 160, 'Destination'), miles, purpose: clampString(input.purpose, 200, 'Business trip'), ratePerMile: rate, deductibleAmount, isSample: Boolean(input.isSample), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; local.mileage = [trip, ...local.mileage.filter((t) => t.id !== trip.id)]; writeLocal(uid, local); return trip.id; } await setDoc(doc(db, 'users', uid, 'mileage', tripId), {
       userId: uid,
       date: normalizeIsoDate(input.date),
       fromLocation: clampString(input.fromLocation, 160, 'Origin'),
@@ -390,7 +390,7 @@ export async function createMileageTrip(
 export async function deleteMileageTrip(uid: string, tripId: string): Promise<void> {
   const path = `users/${uid}/mileage/${tripId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'mileage', tripId));
+    if (tripId.startsWith('local_')) { const local = readLocal(uid); local.mileage = local.mileage.filter((t) => t.id !== tripId); writeLocal(uid, local); return; } await deleteDoc(doc(db, 'users', uid, 'mileage', tripId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -484,7 +484,7 @@ export async function seedSampleDataForUser(params: {
   ]);
 }
 
-export async function clearSampleDataForUser(uid: string): Promise<void> {
+export async function clearSampleDataForUser(uid: string): Promise<void> { const local = readLocal(uid); writeLocal(uid, { receipts: local.receipts.filter((r) => !r.isSample), mileage: local.mileage.filter((t) => !t.isSample) }); if (!isCloudVerified()) return;
   try {
     const receiptsSnap = await getDocs(
       query(collection(db, 'users', uid, 'receipts'), where('userId', '==', uid), where('isSample', '==', true))
@@ -502,7 +502,7 @@ export async function clearSampleDataForUser(uid: string): Promise<void> {
   }
 }
 
-export async function deleteAllUserData(uid: string): Promise<void> {
+export async function deleteAllUserData(uid: string): Promise<void> { writeLocal(uid, { receipts: [], mileage: [] }); try { localStorage.removeItem(`snapledger-profile-${uid}`); } catch { /* ignore */ } if (!isCloudVerified()) return;
   try {
     const [receiptsSnap, rulesSnap, mileageSnap] = await Promise.all([
       getDocs(query(collection(db, 'users', uid, 'receipts'), where('userId', '==', uid))),
