@@ -5,7 +5,7 @@ import {
   getRedirectResult,
   onAuthStateChanged,
   reauthenticateWithPopup,
-  signInWithEmailAndPassword,
+  sendEmailVerification, signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -25,7 +25,7 @@ import { ReceiptsScreen } from './screens/ReceiptsScreen';
 import { ScanScreen } from './screens/ScanScreen';
 import { deleteServerAccountData, fetchServerUsage } from './services/apiService';
 import {
-  deleteAllUserData,
+  deleteAllUserData, migrateLocalLedger,
   saveUserProfile,
   seedSampleDataForUser,
   subscribeMileageTrips,
@@ -55,7 +55,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null); const [emailVerified, setEmailVerified] = useState(false); const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
 
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -72,7 +72,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
       setAuthError(err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.');
     });
     const unsub = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
+      setUser(nextUser); setEmailVerified(Boolean(nextUser?.emailVerified));
       setAuthReady(true);
       if (!nextUser) {
         setProfile(null);
@@ -156,7 +156,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
       if (mode === 'signin') {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password); try { await sendEmailVerification(cred.user); setVerifyMsg(`We sent a verification email to ${email.trim()}. You can add Starter receipts and mileage now; they are saved on this device until you verify, then they sync to your account.`); } catch { setVerifyMsg('Your account was created, but the verification email could not be sent. Use Resend verification email below.'); }
       }
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
@@ -174,7 +174,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
     }
   };
 
-  const handleSignOut = async () => {
+  const handleResendVerification = async () => { if (!auth.currentUser) return; try { await sendEmailVerification(auth.currentUser); setVerifyMsg(`Verification email sent to ${auth.currentUser.email}. Check your inbox and spam folder.`); } catch { setVerifyMsg('The verification email could not be sent right now. Wait a few minutes and try again.'); } }; const handleCheckVerification = async () => { if (!auth.currentUser) return; try { await auth.currentUser.reload(); const verified = Boolean(auth.currentUser.emailVerified); setEmailVerified(verified); if (!verified) { setVerifyMsg('Your email is not verified yet. Open the link in the verification email, then tap I have verified again.'); return; } if (profile) await saveUserProfile(profile); const moved = await migrateLocalLedger(auth.currentUser.uid); setVerifyMsg(moved ? `Email verified. ${moved} entr${moved === 1 ? 'y' : 'ies'} saved on this device ${moved === 1 ? 'has' : 'have'} synced to your account.` : 'Email verified. Your entries now sync to your account.'); } catch { setVerifyMsg('We could not check verification right now. Check your connection and try again.'); } }; useEffect(() => { if (user && emailVerified) { void migrateLocalLedger(user.uid).then((moved) => { if (moved) setVerifyMsg(`Email verified. ${moved} entr${moved === 1 ? 'y' : 'ies'} saved on this device ${moved === 1 ? 'has' : 'have'} synced to your account.`); }).catch(() => setVerifyMsg('Email verified, but entries saved on this device could not sync yet. They are still shown here; try reloading.')); } }, [user, emailVerified]); const handleSignOut = async () => {
     await signOut(auth);
   };
 
@@ -295,7 +295,7 @@ function SupportPill() { return (<div className="no-print fixed bottom-3 right-3
       usage={usage}
       onSignOut={() => void handleSignOut()}
     >
-      <SupportPill />{activeScreen === 'dashboard' && (
+      <SupportPill />{!emailVerified && user.email ? (<div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert"><p className="font-semibold">Verify your email to sync your ledger</p><p className="mt-1">We sent a verification link to {user.email}. You can use Starter now: receipts and mileage you add are saved on this device, show in your dashboard and exports, and sync to your account after you verify. Do not clear browser data before verifying.</p>{verifyMsg && <p className="mt-2 font-medium">{verifyMsg}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void handleResendVerification()} className="rounded-full bg-amber-600 px-4 py-2 font-semibold text-white">Resend verification email</button><button type="button" onClick={() => void handleCheckVerification()} className="rounded-full border border-amber-300 bg-white px-4 py-2 font-semibold">I have verified</button></div></div>) : verifyMsg ? (<div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900" role="status">{verifyMsg}</div>) : null}{activeScreen === 'dashboard' && (
         <DashboardScreen
           profile={profile}
           receipts={receipts}
