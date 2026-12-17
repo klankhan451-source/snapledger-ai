@@ -22,7 +22,7 @@ import {
   type UsageSummary,
   type UserProfile,
 } from '../types/ledger';
-import { buildLedgerCsv, downloadCsvFile, formatMoney } from '../utils/exportUtils';
+import { buildLedgerCsv, buildLedgerExcelBlob, buildReportSummary, downloadBlobFile, downloadCsvFile, formatMoney } from '../utils/exportUtils';
 import { activateLicense } from '../services/apiService';
 
 interface ExportSettingsScreenProps {
@@ -52,7 +52,7 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
   const [editTaxYear, setEditTaxYear] = useState<number>(profile.taxYear);
   const [savingSettings, setSavingSettings] = useState(false);
   const [clearingSamples, setClearingSamples] = useState(false);
-  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null); const [exportNotice, setExportNotice] = useState<string | null>(null); const [emailTo, setEmailTo] = useState(userEmail);
 
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
     const [licenseCode, setLicenseCode] = useState('');
@@ -141,7 +141,7 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
     downloadCsvFile(`snapledger-${startDate}-to-${endDate}.csv`, csv);
   };
 
-  const handlePrintPdf = () => {
+  const reportParams = () => ({ receipts: rangeReceipts, mileageTrips: rangeTrips, taxYear: profile.taxYear }); const excelFilename = () => `snapledger-${startDate}-to-${endDate}.xlsx`; const handleDownloadExcel = () => { downloadBlobFile(excelFilename(), buildLedgerExcelBlob(reportParams())); setExportNotice('Excel report downloaded (.xlsx) with Summary, Receipts, and Mileage sheets.'); }; const handleSaveToDrive = async () => { const blob = buildLedgerExcelBlob(reportParams()); const filename = excelFilename(); const file = new File([blob], filename, { type: blob.type }); if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'SnapLedger AI report', text: buildReportSummary(reportParams()) }); setExportNotice('Choose Google Drive in the share sheet to save the Excel report to Drive.'); return; } catch (err) { if (err instanceof Error && err.name === 'AbortError') return; } } downloadBlobFile(filename, blob); window.open('https://drive.google.com/drive/my-drive', '_blank', 'noopener,noreferrer'); setExportNotice('Excel report downloaded and Google Drive opened. In Drive, choose New, then File upload, and select the downloaded .xlsx file.'); }; const handleEmailReport = () => { const to = emailTo.trim(); if (!to.includes('@')) { setExportNotice('Enter a valid email address for the report, then tap Email report again.'); return; } downloadBlobFile(excelFilename(), buildLedgerExcelBlob(reportParams())); const subject = encodeURIComponent(`SnapLedger AI report ${startDate} to ${endDate}`); const body = encodeURIComponent(buildReportSummary(reportParams())); window.location.href = `mailto:${to}?subject=${subject}&body=${body}`; setExportNotice('Excel report downloaded and your email app opened with the report summary. Attach the downloaded .xlsx file before sending. SnapLedger does not send email directly from the browser.'); }; const handlePrintPdf = () => {
     window.print();
   };
 
@@ -202,7 +202,7 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
             Export &amp; Settings
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Generate Excel/QuickBooks CSVs, printable PDF summaries, and manage your account.
+            Download Excel (.xlsx), CSV, and printable PDF reports, save to Google Drive, or email a report summary.
           </p>
         </div>
 
@@ -221,12 +221,12 @@ export const ExportSettingsScreen: React.FC<ExportSettingsScreenProps> = ({
             className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
           >
             <Printer className="w-4 h-4" />
-            Print / Save PDF
+            Print / Save PDF</button><button type="button" onClick={handleDownloadExcel} className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap">Export to Excel (.xlsx)</button><button type="button" onClick={() => void handleSaveToDrive()} className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap">Save to Google Drive</button><button type="button" onClick={handleEmailReport} className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap">Email report
           </button>
         </div>
       </div>
 
-      {/* Date Range & Category Summary (Visible in both screen & print!) */}
+      <section className="no-print rounded-xl border border-slate-200 bg-white p-4 space-y-3"><div className="flex flex-col sm:flex-row sm:items-end gap-3"><label className="flex-1 text-xs font-medium text-slate-700">Email report to<input type="email" value={emailTo} onChange={(e) => setEmailTo(e.target.value)} placeholder="you@example.com" className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label><p className="flex-1 text-xs text-slate-600">Excel (.xlsx) includes Summary, Receipts, and Mileage sheets. Save to Google Drive downloads the Excel file and opens Drive for upload (or uses your device share sheet). Email report downloads the Excel file and opens your email app with the summary; attach the .xlsx file before sending.</p></div>{exportNotice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900" role="status">{exportNotice}</p>}</section>{/* Date Range & Category Summary (Visible in both screen & print!) */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-100 pb-4">
           <div>
