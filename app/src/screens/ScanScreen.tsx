@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { UpgradeModal } from '../components/UpgradeModal';
 import { scanReceiptViaServer, ScanLimitError } from '../services/apiService';
-import { createReceipt, upsertVendorRule } from '../services/firestoreService';
+import { createReceipt, isCloudVerified, plainSaveError, upsertVendorRule } from '../services/firestoreService';
 import {
   prepareReceiptFile,
   uploadReceiptToStorage,
@@ -159,7 +159,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
       let imageUrl = '';
       let storagePath = '';
 
-      if (prepared) {
+      if (prepared && isCloudVerified()) {
         const uploaded = await uploadReceiptToStorage({
           uid,
           receiptId,
@@ -181,7 +181,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
         paymentLast4: draft.paymentLast4,
         category: draft.category,
         businessUsePercent: draft.businessUsePercent,
-        notes: draft.notes,
+        notes: prepared && !isCloudVerified() ? `${draft.notes} Receipt image can be added after email verification.`.trim() : draft.notes,
         imageUrl,
         storagePath,
         isSample: false,
@@ -199,7 +199,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
 
       onSaved('receipts');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save receipt.');
+      setError(plainSaveError(err, 'receipt'));
       setSaving(false);
     }
   };
