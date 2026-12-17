@@ -40,10 +40,10 @@ export const CURRENCY_META: Record<CurrencyCode, { symbol: string; label: string
 export const IRS_MILEAGE_RATES: Record<number, number> = {
   2024: 0.67,
   2025: 0.70,
-  2026: 0.725,
+  2026: 0.76, // Jul 1–Dec 31, 2026 (Jan 1–Jun 30, 2026: 0.725 — see getIrsMileageRate)
 };
 
-export const PROFILE_OPTIONS: Array<{
+export function getIrsMileageRate(dateStr: string): number { const year = Number(String(dateStr).slice(0, 4)) || new Date().getFullYear(); if (year === 2026) return String(dateStr) >= '2026-07-01' ? 0.76 : 0.725; return IRS_MILEAGE_RATES[year] ?? IRS_MILEAGE_RATES[2026]; } export const IRS_RATE_LABEL_2026 = '2026 IRS standard mileage rate: $0.725/mi (Jan 1-Jun 30, 2026) / $0.76/mi (Jul 1-Dec 31, 2026)'; export const PROFILE_OPTIONS: Array<{
   id: ProfileType;
   title: string;
   subtitle: string;
