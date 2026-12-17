@@ -57,7 +57,7 @@ export async function scanReceiptViaServer(params: {
   }
 
   if (!res.ok || !data.extracted || !data.usage) {
-    throw new Error(data.error || 'Receipt scan failed.');
+    console.error('Receipt scan failed', data.error); throw new Error('AI scan is unavailable right now. Your receipt was not saved by AI scan. Enter it manually instead, or try again later.');
   }
 
   return { extracted: data.extracted, usage: data.usage };
