@@ -215,7 +215,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
             Snap or Upload Receipt
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Client-side compression (max 1400px JPEG) · {usage.remaining} of {usage.scanLimit} free AI scans remaining
+            Client-side compression (max 1400px JPEG) · {usage.plan === 'pro' ? 'Pro Plan · Unlimited AI scans' : usage.remaining + ' of ' + usage.scanLimit + ' free AI scans remaining'}
           </p>
         </div>
 
