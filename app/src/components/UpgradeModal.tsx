@@ -9,7 +9,6 @@ interface UpgradeModalProps {
   onManualEntry?: () => void;  onUpgrade?: () => void;
 }
 
-}
 export const UpgradeModal: React.FC<UpgradeModalProps> = ({ open, onClose, usage, onManualEntry }) => {
   if (!open) return null;
   const limitReached = usage.scansUsed >= usage.scanLimit;
