@@ -101,7 +101,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       <div className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-slate-500">
-            Tax Year {profile.taxYear} · {profile.profileType.replace('_', ' ')} · {usage.remaining} of {usage.scanLimit} free AI scans left
+            Tax Year {profile.taxYear} · {profile.profileType.replace('_', ' ')} · {usage.plan === 'pro' ? 'Pro Plan · Unlimited AI scans' : usage.remaining + ' of ' + usage.scanLimit + ' free AI scans left'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
             Expense &amp; Deduction Overview
