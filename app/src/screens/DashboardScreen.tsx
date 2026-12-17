@@ -89,7 +89,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return items.map((item) => ({
       ...item,
       percentOfTop: Math.max(4, Math.round((item.total / maxVal) * 100)),
-      shareOfTotal: estimatedDeductible > 0 ? Math.round((item.total / estimatedDeductible) * 100) : 0,
+      shareOfTotal: estimatedDeductible > 0 ? Math.round((item.total / estimatedDeductible) * 1000) / 10 : 0,
     }));
   }, [yearReceipts, mileageDeductible, yearTrips.length, estimatedDeductible]);
 
@@ -205,7 +205,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       {item.category}
                     </span>
                     <span className="font-mono tabular-nums text-slate-700 shrink-0">
-                      {formatMoney(item.total, profile.currency)} · {item.shareOfTotal}%
+                      {formatMoney(item.total, profile.currency)} · {item.shareOfTotal.toFixed(1)}% of deductible
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
