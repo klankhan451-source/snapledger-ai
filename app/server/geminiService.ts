@@ -89,8 +89,13 @@ export async function extractReceiptWithGemini(params: {
     'Always return date in YYYY-MM-DD format.',
   ].join(' ');
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: 'gemini-3.5-flash',
+  const models = ['gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  let response: GenerateContentResponse | undefined;
+  let lastError: unknown;
+  for (const model of models) {
+    try {
+      response = await ai.models.generateContent({
+        model,
     contents: {
       parts: [
         {
@@ -171,7 +176,19 @@ export async function extractReceiptWithGemini(params: {
         ],
       },
     },
-  });
+        });
+      if (response.text?.trim()) {
+        break;
+      }
+      lastError = new Error(model + ' returned an empty response.');
+    } catch (error) {
+      lastError = error;
+      console.warn('Gemini model ' + model + ' failed; trying the fallback model if available.', error);
+    }
+  }
+  if (!response?.text?.trim()) {
+    throw lastError instanceof Error ? lastError : new Error('AI scan is currently unavailable.');
+  }
 
   const rawText = (response.text ?? '{}').trim();
   const parsed = JSON.parse(rawText) as Record<string, unknown>;
