@@ -186,11 +186,36 @@ export async function extractReceiptWithGemini(params: {
       console.warn('Gemini model ' + model + ' failed; trying the fallback model if available.', error);
     }
   }
-  if (!response?.text?.trim()) {
-    throw lastError instanceof Error ? lastError : new Error('AI scan is currently unavailable.');
+  let rawText = (response?.text ?? '').trim();
+  if (!rawText) {
+    // Gemini free tier may be unavailable for the project; fall back to Groq vision (free tier).
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!groqKey || !params.mimeType.startsWith('image/')) {
+      throw lastError instanceof Error ? lastError : new Error('AI scan is currently unavailable.');
+    }
+    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+      body: JSON.stringify({
+        model: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemInstruction + ' Return ONLY a JSON object with keys: merchant, date, currency, subtotal, tax, total, paymentLast4, category, businessUsePercent, notes, lowConfidenceFields.' },
+          { role: 'user', content: [
+            { type: 'text', text: 'Extract the receipt or invoice fields and suggest the US Schedule C deduction category and business-use percentage.' },
+            { type: 'image_url', image_url: { url: `data:${params.mimeType};base64,${params.base64Data}` } },
+          ] },
+        ],
+      }),
+    });
+    if (!groqRes.ok) {
+      throw new Error('AI scan is currently unavailable (Groq ' + groqRes.status + ').');
+    }
+    const groqJson = (await groqRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    rawText = (groqJson.choices?.[0]?.message?.content ?? '').trim();
+    if (!rawText) throw new Error('AI scan returned an empty response.');
   }
-
-  const rawText = (response.text ?? '{}').trim();
   const parsed = JSON.parse(rawText) as Record<string, unknown>;
 
   const total = clampMoney(parsed.total);
