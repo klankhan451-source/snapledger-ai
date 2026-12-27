@@ -127,7 +127,7 @@ apiRouter.post('/demo-extract', async (req, res: Response) => {
     return;
   }
 
-  const imageDir = path.resolve(process.cwd(), 'src', 'assets', 'images');
+  const imageDirs = [path.resolve(process.cwd(), 'src', 'assets', 'images'), path.resolve(process.cwd(), 'app', 'src', 'assets', 'images'), path.resolve(process.cwd(), '..', 'src', 'assets', 'images')]; const imageDir = imageDirs.find((d) => fs.existsSync(path.join(d, filename))) ?? imageDirs[0];
   const resolvedPath = path.resolve(imageDir, filename);
   if (!resolvedPath.startsWith(imageDir + path.sep) || !fs.existsSync(resolvedPath)) {
     res.status(404).json({ error: 'Sample receipt image unavailable.' });
