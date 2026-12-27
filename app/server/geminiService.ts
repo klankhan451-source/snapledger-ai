@@ -189,15 +189,15 @@ export async function extractReceiptWithGemini(params: {
   let rawText = (response?.text ?? '').trim();
   if (!rawText) {
     // Gemini free tier may be unavailable for the project; fall back to Groq vision (free tier).
-    const groqKey = process.env.HF_TOKEN || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY; const useSamba = Boolean(process.env.HF_TOKEN); const useOpenRouter = !useSamba && Boolean(process.env.OPENROUTER_API_KEY);
+    const groqKey = process.env.POLLINATIONS_API_KEY || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY; const useSamba = Boolean(process.env.POLLINATIONS_API_KEY); const useOpenRouter = !useSamba && Boolean(process.env.OPENROUTER_API_KEY);
     if (!groqKey || !params.mimeType.startsWith('image/')) {
       throw lastError instanceof Error ? lastError : new Error('AI scan is currently unavailable.');
     }
-    const groqRes = await fetch(useSamba ? 'https://router.huggingface.co/v1/chat/completions' : useOpenRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions', {
+    const groqRes = await fetch(useSamba ? 'https://gen.pollinations.ai/v1/chat/completions' : useOpenRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
       body: JSON.stringify({
-        model: useSamba ? (process.env.SAMBANOVA_VISION_MODEL || 'Qwen/Qwen2.5-VL-72B-Instruct') : useOpenRouter ? (process.env.OPENROUTER_VISION_MODEL || 'google/gemini-2.0-flash-exp:free') : (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct'),
+        model: useSamba ? (process.env.SAMBANOVA_VISION_MODEL || 'openai/gpt-5.4-nano') : useOpenRouter ? (process.env.OPENROUTER_VISION_MODEL || 'google/gemini-2.0-flash-exp:free') : (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct'),
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
