@@ -189,7 +189,7 @@ export async function extractReceiptWithGemini(params: {
   let rawText = (response?.text ?? '').trim();
   if (!rawText) {
     // Gemini free tier may be unavailable for the project; fall back to Groq vision (free tier).
-    const groqKey = process.env.GROQ_API_KEY;
+    const groqKey = process.env.MISTRAL_API_KEY || process.env.GROQ_API_KEY; const useMistral = Boolean(process.env.MISTRAL_API_KEY);
     if (!groqKey || !params.mimeType.startsWith('image/')) {
       throw lastError instanceof Error ? lastError : new Error('AI scan is currently unavailable.');
     }
@@ -197,7 +197,7 @@ export async function extractReceiptWithGemini(params: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
       body: JSON.stringify({
-        model: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+        model: useMistral ? (process.env.MISTRAL_VISION_MODEL || 'pixtral-12b-2409') : (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct'),
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
