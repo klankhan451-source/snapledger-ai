@@ -1,4 +1,4 @@
-[[functions]]
+[functions."api"]
   included_files = ["app/src/assets/images/**"]
 
 
